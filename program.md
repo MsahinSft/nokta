@@ -10,14 +10,15 @@
 
 The following files are the backbone of the project. Contributors MUST NOT modify them. CI enforces this.
 
-- `.github/workflows/` — CI pipeline. Modifying this breaks the ratchet. Only maintainer can edit.
-- `scripts/section_score.py` — The scoring engine. Changing this would let PRs game the metric.
-- `checklists/*.yml` — Scoring rubrics. These define truth. Only maintainer edits.
-- `app.json` — Expo app identity. Changing this breaks builds for everyone.
-- `tsconfig.json` — TypeScript strictness settings. Loosening these defeats type safety.
-- `babel.config.js` — Transpilation config. Touching this causes phantom build errors.
-- `.eslintrc.js` — Lint rules. These are hard gates in CI; changing them bypasses quality control.
-- `package.json` — Only maintainer may add/remove dependencies. Contributors propose via issue.
+- `.github/workflows/`: CI pipeline. Modifying this breaks the ratchet. Only maintainer can edit.
+- `scripts/section_score.py`: The scoring engine. Changing this would let PRs game the metric.
+- `checklists/*.yml`: Scoring rubrics. These define truth. Only maintainer edits.
+- `app.json`: Expo app identity. Changing this breaks builds for everyone.
+- `tsconfig.json`: TypeScript strictness settings. Loosening these defeats type safety.
+- `babel.config.js`: Transpilation config. Touching this causes phantom build errors.
+- `.eslintrc.js`: Lint rules. These are hard gates in CI; changing them bypasses quality control.
+- `package.json`: Only maintainer may add/remove dependencies. Contributors propose via issue.
+- `jest.config.js`: Test harness setup. Changing this could bypass critical golden flow tests.
 
 **Why:** Karpathy's pattern works because infrastructure is fixed and only the editable surface changes. These files are the fixed infrastructure. Everything else is the editable surface.
 
@@ -645,3 +646,71 @@ If you are an AI agent: follow the spec exactly. Do not add features not describ
 If you are a contributor: your job is the same. Improve the score. Ship evidence. The best version wins.
 
 > "The human might be asleep. The CI never sleeps." — adapted from Karpathy's autoresearch
+
+## 9. THE RATCHET LOOP
+
+The development process follows a strict monotonic quality increase, enforced by the CI ratchet. Every contribution must maintain or improve the existing baseline.
+
+### The Loop Flow
+Push Code → Trigger CI → Run Hard Gates ↓
+    Pass Gates? → Run Golden Flow Tests ↓
+        Score(PR) >= Score(Main)? → ✅ Merge (Squash)
+        Score(PR) < Score(Main)? → ❌ Reject
+
+### Core Rules
+- **The Ratchet Rule:** The system score must be monotonic. It can stay equal or go up, but it can never drop. This is the core of the Nokta ecosystem.
+- **Merge Queue:** To prevent race conditions, PRs are processed sequentially in a merge queue. One merge sets a new baseline for everyone else.
+- **Fail Message:** If a PR regresses the score, CI posts a standardized comment: "REJECTED — Score {pr}% < main {main}%".
+- **Rerun Protocol:** To fix a rejection, developers must pull main, rebase, and push again to trigger a fresh CI re-run.
+
+## 10. CONTRIBUTION PROTOCOL
+
+To maintain the integrity of the Nokta repository, all contributors must follow these strict protocols for branching, committing, and opening pull requests.
+
+### Branching and Commits
+All work must happen in dedicated branches. We use the following naming convention: `feature/` for new features, `fix/` for bugs, and `section/` for spec edits. Commits must follow the **Conventional Commits** standard:
+- `feat: <description>` for new features
+- `fix: <description>` for bug fixes
+- `chore: <description>` for maintenance tasks
+
+### PR Template and Size Limits
+Every PR must use the standard template, providing evidence of local passing gates. To ensure high-quality reviews, we enforce a **Max PR Size**:
+- Maximum 10 files changed per PR.
+- Maximum 500 lines of code changed per PR.
+PRs exceeding these limits will be auto-rejected by the CI.
+
+### Quarantine Rules
+Certain sensitive changes are placed in **quarantine** and require mandatory human review even if CI passes. These include:
+- Modifications to the CI config or `.github/workflows/`.
+- Changes to `package.json` or project dependencies.
+- Edits to immutable infrastructure files.
+
+## 11. ARCHITECTURAL INVARIANTS
+
+To ensure long-term maintainability and prevent "spaghetti code," all code contributions must adhere to these architectural invariants.
+
+### State Management and Data Flow
+We use **Zustand** as the only permitted state management library. All global state must reside in `src/features/idea/store.ts`. Direct access to AsyncStorage from React components is strictly forbidden; all persistence must be handled via the designated **service layer**. Components must interact with state only through custom hooks like `useIdeaStore`.
+
+### Component Boundaries and Structure
+The application follows a feature-based folder structure. All idea-related logic, components, and hooks must stay within `src/features/idea/`. This boundary ensures that features are modular and testable. Global mutable state and module-level `let` variables are prohibited to prevent side effects.
+
+### Naming Conventions
+Consistency in naming is a hard requirement:
+- **Files and Folders:** Use `kebab-case.ts` or `kebab-case.tsx`.
+- **React Components:** Use `PascalCase`.
+- **Hooks:** Use `useCamelCase`.
+- **Constants:** Use `UPPER_SNAKE_CASE`.
+
+## 12. TESTING PHILOSOPHY
+
+Testing is not a checkbox; it is a guarantee of the golden flow. We prioritize integration tests that reflect real user behavior over testing internal implementation details.
+
+### Valid Tests vs. Anti-patterns
+A **valid test** answers the question: "If I refactor the code but the UI remains the same, does the test still pass?" We strictly forbid **anti-patterns** such as `expect(true).toBe(true)`, `snapshot spam`, and "mocking everything," which results in testing the mocks instead of the product.
+
+### Minimum Requirements and Golden Flows
+Every new feature must include **at least 2 tests** (covering both happy paths and error states). Every **golden flow**, such as creating an idea and watching its maturity transition, must have an integration test. We use React Native Testing Library to simulate user interactions like `fireEvent.press` and `fireEvent.changeText`.
+
+### Test Location
+To ensure discoverability, all test files must be **co-located** with the code they test. For example, a component's test must live in a `__tests__` folder within the same directory as the component (e.g., `src/features/idea/components/__tests__/IdeaCard.test.tsx`).
